@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "Rust SDK for the Gemini CLI — spawn and stream gemini execution sessions"
+repository = "https://github.com/ApiariTools/gemini-sdk"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
