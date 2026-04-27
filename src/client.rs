@@ -27,7 +27,7 @@
 //! # }
 //! ```
 
-use crate::error::Result;
+use crate::error::{Result, SdkError};
 use crate::options::{GeminiOptions, SessionOptions};
 use crate::transport::ReadOnlyTransport;
 use crate::types::Event;
@@ -141,10 +141,66 @@ impl Execution {
             let value = self.transport.recv().await?;
 
             let Some(value) = value else {
-                // EOF — process exited.
                 self.finished = true;
+                let (exit_code, stderr) = self.transport.wait_with_stderr().await?;
+                if exit_code.unwrap_or(0) != 0 {
+                    return Err(SdkError::ProcessDied {
+                        exit_code,
+                        stderr: stderr.unwrap_or_default(),
+                    });
+                }
                 return Ok(None);
             };
+
+            if value.get("type").is_none() {
+                let output = value.as_object().ok_or_else(|| {
+                    SdkError::ProtocolError(format!("unexpected gemini json output: {value}"))
+                })?;
+                let event = Event::JsonOutput {
+                    session_id: output
+                        .get("session_id")
+                        .and_then(|v| v.as_str())
+                        .map(ToOwned::to_owned),
+                    response: output
+                        .get("response")
+                        .and_then(|v| v.as_str())
+                        .map(ToOwned::to_owned),
+                    stats: output
+                        .get("stats")
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .map_err(|e| {
+                            SdkError::ProtocolError(format!("invalid gemini stats payload: {e}"))
+                        })?,
+                    error: output
+                        .get("error")
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .map_err(|e| {
+                            SdkError::ProtocolError(format!("invalid gemini error payload: {e}"))
+                        })?,
+                };
+
+                if let Event::JsonOutput {
+                    error: Some(error), ..
+                } = &event
+                {
+                    let msg = error.message.as_deref().unwrap_or("gemini error");
+                    return Err(SdkError::ProtocolError(msg.to_string()));
+                }
+
+                if let Event::JsonOutput {
+                    session_id: Some(session_id),
+                    ..
+                } = &event
+                {
+                    self.thread_id = Some(session_id.clone());
+                }
+
+                return Ok(Some(event));
+            }
 
             // Try to parse as a typed Event.
             let event: Event = match serde_json::from_value(value.clone()) {
@@ -160,9 +216,22 @@ impl Execution {
                 }
             };
 
-            // Track thread_id from the first ThreadStarted event.
-            if let Event::ThreadStarted { ref thread_id } = event {
-                self.thread_id = Some(thread_id.clone());
+            if matches!(event, Event::Unknown) {
+                return Err(SdkError::ProtocolError(format!(
+                    "unknown gemini event: {}",
+                    value
+                )));
+            }
+
+            // Track session id from the first resumable session event.
+            match &event {
+                Event::ThreadStarted { thread_id } => {
+                    self.thread_id = Some(thread_id.clone());
+                }
+                Event::Init { session_id, .. } => {
+                    self.thread_id = Some(session_id.clone());
+                }
+                _ => {}
             }
 
             return Ok(Some(event));
