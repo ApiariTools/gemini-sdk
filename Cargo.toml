@@ -1,6 +1,9 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "apiari-gemini-sdk"
-version = "0.1.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 description = "Rust SDK for the Gemini CLI — spawn and stream gemini execution sessions"
