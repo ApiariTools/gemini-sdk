@@ -10,7 +10,7 @@ pub struct GeminiOptions {
     pub working_dir: Option<PathBuf>,
     pub ephemeral: bool,
     pub yolo: bool,
-    pub include_directories: Vec<String>,
+    pub include_directories: Vec<PathBuf>,
 }
 
 /// Options for resuming a gemini session.
@@ -20,7 +20,7 @@ pub struct SessionOptions {
     pub model: Option<String>,
     pub working_dir: Option<PathBuf>,
     pub yolo: bool,
-    pub include_directories: Vec<String>,
+    pub include_directories: Vec<PathBuf>,
 }
 
 impl GeminiOptions {
@@ -37,7 +37,10 @@ impl GeminiOptions {
             args.push("--yolo".to_owned());
         }
         for dir in &self.include_directories {
-            args.extend(["--include-directories".to_owned(), dir.clone()]);
+            args.extend([
+                "--include-directories".to_owned(),
+                dir.display().to_string(),
+            ]);
         }
 
         args
@@ -58,7 +61,10 @@ impl SessionOptions {
             args.push("--yolo".to_owned());
         }
         for dir in &self.include_directories {
-            args.extend(["--include-directories".to_owned(), dir.clone()]);
+            args.extend([
+                "--include-directories".to_owned(),
+                dir.display().to_string(),
+            ]);
         }
 
         args
@@ -119,17 +125,17 @@ mod tests {
     #[test]
     fn test_include_directories_option() {
         let opts = GeminiOptions {
-            include_directories: vec!["/tmp/foo".into(), "/tmp/bar".into()],
+            include_directories: vec![PathBuf::from("/tmp/foo"), PathBuf::from("/tmp/bar")],
             ..Default::default()
         };
         let args = opts.to_cli_args();
         assert_eq!(
             args,
             vec![
-                "--include-directories",
-                "/tmp/foo",
-                "--include-directories",
-                "/tmp/bar",
+                "--include-directories".to_owned(),
+                "/tmp/foo".to_owned(),
+                "--include-directories".to_owned(),
+                "/tmp/bar".to_owned(),
             ]
         );
     }
@@ -158,7 +164,7 @@ mod tests {
             model: Some("gemini-2.0".into()),
             ephemeral: true,
             yolo: true,
-            include_directories: vec!["/workspace".into()],
+            include_directories: vec![PathBuf::from("/workspace")],
             ..Default::default()
         };
         let args = opts.to_cli_args();
@@ -206,7 +212,7 @@ mod tests {
     #[test]
     fn test_session_include_directories_option() {
         let opts = SessionOptions {
-            include_directories: vec!["/tmp/baz".into()],
+            include_directories: vec![PathBuf::from("/tmp/baz")],
             ..Default::default()
         };
         let args = opts.to_cli_args();
