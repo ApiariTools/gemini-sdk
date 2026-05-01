@@ -9,6 +9,8 @@ pub struct GeminiOptions {
     pub timeout: Option<std::time::Duration>,
     pub working_dir: Option<PathBuf>,
     pub ephemeral: bool,
+    pub yolo: bool,
+    pub include_directories: Vec<String>,
 }
 
 /// Options for resuming a gemini session.
@@ -17,6 +19,8 @@ pub struct SessionOptions {
     pub session_id: Option<String>,
     pub model: Option<String>,
     pub working_dir: Option<PathBuf>,
+    pub yolo: bool,
+    pub include_directories: Vec<String>,
 }
 
 impl GeminiOptions {
@@ -28,6 +32,12 @@ impl GeminiOptions {
         }
         if self.ephemeral {
             args.push("--ephemeral".to_owned());
+        }
+        if self.yolo {
+            args.push("--yolo".to_owned());
+        }
+        for dir in &self.include_directories {
+            args.extend(["--include-directories".to_owned(), dir.clone()]);
         }
 
         args
@@ -43,6 +53,12 @@ impl SessionOptions {
         }
         if let Some(ref model) = self.model {
             args.extend(["-m".to_owned(), model.clone()]);
+        }
+        if self.yolo {
+            args.push("--yolo".to_owned());
+        }
+        for dir in &self.include_directories {
+            args.extend(["--include-directories".to_owned(), dir.clone()]);
         }
 
         args
@@ -81,6 +97,51 @@ mod tests {
     }
 
     #[test]
+    fn test_yolo_option() {
+        let opts = GeminiOptions {
+            yolo: true,
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert!(args.contains(&"--yolo".to_owned()));
+    }
+
+    #[test]
+    fn test_yolo_false_not_in_args() {
+        let opts = GeminiOptions {
+            yolo: false,
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert!(!args.contains(&"--yolo".to_owned()));
+    }
+
+    #[test]
+    fn test_include_directories_option() {
+        let opts = GeminiOptions {
+            include_directories: vec!["/tmp/foo".into(), "/tmp/bar".into()],
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert_eq!(
+            args,
+            vec![
+                "--include-directories",
+                "/tmp/foo",
+                "--include-directories",
+                "/tmp/bar",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_include_directories_empty_not_in_args() {
+        let opts = GeminiOptions::default();
+        let args = opts.to_cli_args();
+        assert!(!args.contains(&"--include-directories".to_owned()));
+    }
+
+    #[test]
     fn test_all_options() {
         let opts = GeminiOptions {
             model: Some("gemini-2.0".into()),
@@ -89,6 +150,25 @@ mod tests {
         };
         let args = opts.to_cli_args();
         assert_eq!(args.len(), 3);
+    }
+
+    #[test]
+    fn test_all_options_with_yolo_and_dirs() {
+        let opts = GeminiOptions {
+            model: Some("gemini-2.0".into()),
+            ephemeral: true,
+            yolo: true,
+            include_directories: vec!["/workspace".into()],
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert!(args.contains(&"-m".to_owned()));
+        assert!(args.contains(&"gemini-2.0".to_owned()));
+        assert!(args.contains(&"--ephemeral".to_owned()));
+        assert!(args.contains(&"--yolo".to_owned()));
+        assert!(args.contains(&"--include-directories".to_owned()));
+        assert!(args.contains(&"/workspace".to_owned()));
+        assert_eq!(args.len(), 6);
     }
 
     #[test]
@@ -111,6 +191,27 @@ mod tests {
         };
         let args = opts.to_cli_args();
         assert!(args.len() >= 4);
+    }
+
+    #[test]
+    fn test_session_yolo_option() {
+        let opts = SessionOptions {
+            yolo: true,
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert!(args.contains(&"--yolo".to_owned()));
+    }
+
+    #[test]
+    fn test_session_include_directories_option() {
+        let opts = SessionOptions {
+            include_directories: vec!["/tmp/baz".into()],
+            ..Default::default()
+        };
+        let args = opts.to_cli_args();
+        assert!(args.contains(&"--include-directories".to_owned()));
+        assert!(args.contains(&"/tmp/baz".to_owned()));
     }
 
     #[test]
